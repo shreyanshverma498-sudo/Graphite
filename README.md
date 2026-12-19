@@ -1,81 +1,345 @@
-# Graphite — Codebase Workbench
 
-Graphite indexes a Git repository into a navigable code graph. It extracts files, symbols and statically inferred relationships, then lets you inspect source, search by intent and ask questions grounded in retrieved code.
 
-## Stack
+# Graphite
 
-- React, TypeScript and Vite
-- FastAPI and Python
-- Neo4j Community for graph and vector indexes
-- Cytoscape.js for graph exploration
-- Google Gemini API for repository Q&A
-- FastEmbed (`BAAI/bge-small-en-v1.5`) for local semantic embeddings
+### Codebase Intelligence & Dependency Exploration
 
-## Run locally with Docker
+Graphite is a developer workbench for understanding unfamiliar codebases. It indexes Git repositories, extracts code structures and relationships, and presents them through an interactive dependency graph.
 
-1. Install Docker Desktop with the WSL 2 backend enabled.
-2. Extract the project.
-3. Copy `.env.example` to `.env`.
-4. Set a strong `NEO4J_PASSWORD` before exposing the database beyond localhost.
-5. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/apikey) and put it in `.env` as `GEMINI_API_KEY`.
-6. From the directory containing `docker-compose.yml`, run:
+It combines structural code analysis, semantic search, and context-aware repository queries to help developers navigate projects, locate relevant implementations, and understand how different components connect.
 
-   ```powershell
-   docker compose up --build -d
-   docker compose ps
-   ```
+---
 
-7. Open `http://localhost:5173`.
+## Overview
 
-The Compose project name remains `codexa` to preserve the Neo4j data volume created by the previous Codexa 3.x build. The application is branded Graphite.
+Understanding a large codebase often requires navigating multiple files, tracing dependencies, and identifying how different components interact.
 
-## Search and assistant
+Graphite addresses this by converting repository source code into a searchable graph of files, classes, functions, and their relationships.
 
-- **Keyword search** works without an API key.
-- **Semantic search** uses FastEmbed locally on the CPU and stores 384-dimensional embeddings in per-repository Neo4j vector indexes. It does not send code to an embedding API.
-- **Hybrid search** combines local semantic matches with exact symbol/path matches.
-- **Ask Graphite** retrieves relevant indexed source and sends the question plus selected source context to the configured Gemini model.
+Rather than relying exclusively on text-based search, Graphite provides multiple ways to explore a repository:
 
-Gemini configuration:
+- Navigate code structures through an interactive dependency graph.
+- Search for relevant code using keywords or natural-language descriptions.
+- Inspect source files and extracted code symbols.
+- Ask questions about repository implementation using retrieved source context.
+- Manage indexed repositories from a centralized interface.
 
-```dotenv
-GEMINI_API_KEY=your_google_ai_studio_api_key
-GEMINI_CHAT_MODEL=gemini-3.8-flash
+## Features
+
+### 1. Repository Indexing
+
+- Clone and index public Git repositories.
+- Identify source files, classes, functions, and other code structures.
+- Extract imports, function calls, inheritance, and containment relationships.
+- Store extracted structures and relationships in Neo4j.
+- Generate semantic embeddings locally using FastEmbed.
+
+### 2. Interactive Code Graph
+
+- Explore repository structures using Cytoscape.js.
+- Visualize relationships between files and code symbols.
+- Navigate dependencies through graph exploration.
+- Inspect indexed nodes and their associated source information.
+
+### 3. Hybrid Code Search
+
+Graphite combines two retrieval approaches:
+
+- **Keyword search:** Finds matches using code names, paths, signatures, documentation, and available source previews.
+- **Semantic search:** Uses vector similarity to retrieve code relevant to a natural-language query.
+- **Hybrid search:** Combines lexical and semantic retrieval to improve result coverage.
+
+Semantic embeddings are generated locally using FastEmbed rather than an external embedding API.
+
+### 4. Repository Question Answering
+
+- Submit natural-language questions about an indexed repository.
+- Retrieve relevant code structures and source snippets.
+- Provide the retrieved context to the configured Gemini model.
+- Generate answers grounded in the available repository context.
+
+### 5. Repository Management
+
+- Add repositories using public Git URLs.
+- Monitor indexing status.
+- Reindex repositories when necessary.
+- Remove repositories and their associated graph data, vector indexes, and local clones.
+
+---
+
+## Architecture
+
+Graphite follows a containerized frontend-backend architecture with Neo4j as its graph and vector storage layer.
+
+```text
+                 ┌──────────────────────┐
+                 │     React Frontend   │
+                 │  TypeScript + Vite   │
+                 └──────────┬───────────┘
+                            │
+                         REST API
+                            │
+                 ┌──────────▼───────────┐
+                 │     FastAPI Backend  │
+                 │                      │
+                 │  Repository Manager  │
+                 │  Code Indexer        │
+                 │  Search Engine       │
+                 │  Q&A Integration     │
+                 └──────┬─────────┬─────┘
+                        │         │
+              ┌─────────▼───┐  ┌──▼────────────┐
+              │   Neo4j     │  │   FastEmbed   │
+              │             │  │               │
+              │ Code Graph  │  │ Local Vector  │
+              │ Vector Index│  │ Embeddings    │
+              └─────────────┘  └───────────────┘
+                        │
+                 Retrieved Context
+                        │
+                 ┌──────▼───────────┐
+                 │   Gemini API     │
+                 │ Repository Q&A   │
+                 └──────────────────┘
 ```
 
-`GEMINI_CHAT_MODEL` is configurable. Use a model ID enabled for your Google AI Studio API key. Gemini is used for chat only; FastEmbed continues to handle semantic embeddings locally. Google API usage and quotas depend on your Google AI Studio project and selected model. Repository source excerpts included in retrieved context are sent to Google's Gemini API when you use Ask Graphite. Do not enable this for code you are not allowed to send to an external provider.
+### Indexing Workflow
 
-If the API key or model is rejected, check the backend output with:
+1. A repository is submitted through the frontend.
+2. The backend clones the repository into its local workspace.
+3. Source files are scanned and parsed.
+4. Code entities and statically inferred relationships are extracted.
+5. FastEmbed generates vector representations for eligible code nodes.
+6. Neo4j stores the graph structures, relationships, and embeddings.
+7. The indexed repository becomes available for graph exploration and search.
+
+### Question Answering Workflow
+
+1. A user submits a question about a repository.
+2. Graphite retrieves relevant indexed code using its search pipeline.
+3. Relevant source snippets are collected from the local repository clone.
+4. The selected context and question are sent to Gemini.
+5. Gemini generates a response using the supplied repository context.
+
+---
+
+## Technology Stack
+
+| Component | Technology |
+|---|---|
+| Frontend | React, TypeScript, Vite |
+| Graph Visualization | Cytoscape.js |
+| Backend | Python, FastAPI |
+| Graph Database | Neo4j Community |
+| Vector Embeddings | FastEmbed |
+| Embedding Model | BAAI/bge-small-en-v1.5 |
+| LLM Integration | Google Gemini API |
+| Containerization | Docker, Docker Compose |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+Before running Graphite, ensure the following are installed:
+
+- Docker Desktop
+- Docker Desktop configured with the WSL 2 backend
+- Git
+- A Google AI Studio API key (required only for repository Q&A)
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/YOUR_USERNAME/Graphite.git
+cd Graphite
+```
+
+### 2. Configure environment variables
+
+Create a local environment file from the example:
+
+**Windows PowerShell:**
 
 ```powershell
+Copy-Item .env.example .env
+```
+
+**Linux / macOS:**
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and configure the required variables.
+
+Example:
+
+```env
+NEO4J_PASSWORD=your_secure_password
+
+GEMINI_API_KEY=your_google_ai_studio_api_key
+GEMINI_CHAT_MODEL=your_supported_gemini_model_id
+```
+
+Use a model ID supported by your Google AI Studio API key.
+
+Never commit `.env` or expose API credentials publicly.
+
+### 3. Build and start the application
+
+From the directory containing `docker-compose.yml`, execute:
+
+```bash
+docker compose up --build -d
+```
+
+Check the running containers:
+
+```bash
+docker compose ps
+```
+
+### 4. Access Graphite
+
+| Service | URL |
+|---|---|
+| Graphite Frontend | http://localhost:5173 |
+| Backend API | http://localhost:8000 |
+| API Documentation | http://localhost:8000/docs |
+| Neo4j Browser | http://localhost:7474 |
+
+### 5. Stop the application
+
+```bash
+docker compose down
+```
+
+To stop the application and also remove its persistent Neo4j database volume:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** The second command deletes persistent Neo4j data. Use it only when you intentionally want to reset the database.
+
+---
+
+## Environment Configuration
+
+| Variable | Description |
+|---|---|
+| `NEO4J_PASSWORD` | Password used for Neo4j authentication |
+| `GEMINI_API_KEY` | Google AI Studio API key |
+| `GEMINI_CHAT_MODEL` | Gemini model identifier used for repository Q&A |
+
+Keyword search and local semantic embedding generation do not require a Gemini API key.
+
+Gemini is used for repository question answering, not embedding generation.
+
+---
+
+## API Reference
+
+Graphite exposes REST endpoints through its FastAPI backend.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/health` | Check API health and chat configuration |
+| GET | `/api/repos` | List indexed repositories |
+| POST | `/api/repos` | Add a repository |
+| GET | `/api/repos/{repo_id}/graph` | Retrieve repository graph |
+| GET | `/api/repos/{repo_id}/search` | Search indexed code |
+| POST | `/api/repos/{repo_id}/ask` | Ask questions about a repository |
+| DELETE | `/api/repos/{repo_id}` | Remove a repository |
+
+Interactive API documentation is available at:
+
+`http://localhost:8000/docs`
+
+---
+
+## Storage and Data Management
+
+Graphite uses Neo4j to store extracted code structures, graph relationships, and vector indexes.
+
+Local repository clones and embedding model cache are maintained separately through Docker volume or directory mounts.
+
+The repository removal functionality deletes the selected repository's indexed graph data, vector index, and local clone without deleting the shared Neo4j database volume.
+
+---
+
+## Current Limitations
+
+Graphite is designed as a local, single-user codebase exploration tool. Some aspects of its analysis are intentionally conservative.
+
+- Static parsing does not execute application code or capture runtime behavior.
+- Python uses AST-based parsing, while several other languages rely on declaration and import pattern extraction.
+- Function-call and inheritance relationships may be inferred rather than compiler-resolved.
+- Language coverage and relationship extraction quality vary by language.
+- Search results depend on the indexed metadata, available source previews, and retrieved context.
+- Repository Q&A depends on the configured Gemini model, API availability, and request quotas.
+- Public HTTP(S) Git repository URLs are supported by default; private repository authentication is not configured.
+- The current build is not designed for multi-user or public production deployment.
+
+Before exposing Graphite beyond a trusted local environment, additional authentication, authorization, rate limiting, secret management, audit logging, and network security controls are required.
+
+---
+
+## Troubleshooting
+
+### Check container status
+
+```bash
+docker compose ps
+```
+
+### View backend logs
+
+```bash
 docker compose logs --tail=100 api
 ```
 
-## Repository management
+### View frontend logs
 
-Use **Remove** in the repository header to delete that repository's graph nodes, vector index and local clone. Deletion is blocked while indexing is in progress. The shared Neo4j database volume is not deleted.
+```bash
+docker compose logs --tail=100 frontend
+```
 
-## Current analysis boundaries
+### View Neo4j logs
 
-- The indexer performs static parsing and conservative relationship inference. It does not execute application code or trace runtime behavior.
-- Language parsing quality varies; Python uses the standard-library AST, while several other languages use conservative declaration/import patterns.
-- Calls and inheritance relationships marked inferred are not compiler-resolved proofs.
-- Public HTTP(S) Git clone URLs are supported by default. Private repository authentication is not configured in this build.
-- This is a local single-user workbench, not a hardened multi-tenant deployment. Before production exposure, add authentication, authorization, rate limits, request-size limits, secret management, audit logging, backups and deployment-specific network controls.
+```bash
+docker compose logs --tail=100 neo4j
+```
 
-## Useful endpoints
+### Check API health
 
-- `GET /api/health` (reports whether Gemini chat is configured, without exposing the key)
-- `GET /api/repos`
-- `POST /api/repos`
-- `GET /api/repos/{repo_id}/graph`
-- `GET /api/repos/{repo_id}/search?q=...&mode=hybrid`
-- `POST /api/repos/{repo_id}/ask`
-- `DELETE /api/repos/{repo_id}`
-- Interactive API docs: `http://localhost:8000/docs`
+```bash
+curl http://localhost:8000/api/health
+```
 
-## Local semantic search
+### Semantic model download issues
 
-Graphite uses FastEmbed with the compact `BAAI/bge-small-en-v1.5` model for local CPU embeddings. Semantic indexing and queries do not require a Gemini key. On the first indexing run, the backend downloads the embedding model into its container. Existing repositories should be reindexed after changing embedding models or graph/index schema; this Gemini chat-provider change does not change the embedding model or vector dimensions, so a chat-only provider switch does not by itself require reindexing. The vector index uses a `graphite_vec384_` name.
+FastEmbed downloads its embedding model during the initial indexing process. If the download fails, inspect the backend logs and check network connectivity.
 
-If the model download is blocked, check backend logs with `docker compose logs --tail=100 api`.
+### Gemini API errors
+
+Check the API key, configured model identifier, API availability, and quota information. Gemini errors do not necessarily indicate a problem with local indexing or semantic search.
+
+---
+
+## Privacy and Security
+
+- API credentials should remain in local environment files.
+- Indexed repository clones should not be committed to this repository.
+- Local semantic embeddings are generated using FastEmbed.
+- Repository source excerpts selected for question answering are transmitted to Google Gemini.
+- Do not submit proprietary or confidential source code to an external model provider unless you have permission to do so.
+
+---
+
+## License
+
+This project is currently distributed without an explicit open-source license. All rights and permissions remain subject to the repository owner's decision until a license is added.
+
